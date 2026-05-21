@@ -1,0 +1,16 @@
+export const Colors = {
+  primary: '#6C63FF',
+  primaryLight: '#EEF2FF',
+  background: '#F5F7FA',
+  surface: '#FFFFFF',
+  income: '#22C55E',
+  incomeLight: '#DCFCE7',
+  expense: '#EF4444',
+  expenseLight: '#FEE2E2',
+  textPrimary: '#111827',
+  textSecondary: '#6B7280',
+  textMuted: '#9CA3AF',
+  border: '#E5E7EB',
+  tabBar: '#FFFFFF',
+  tabBarBorder: '#F3F4F6',
+};
