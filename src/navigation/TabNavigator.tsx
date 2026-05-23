@@ -4,25 +4,44 @@ import { Text, View, StyleSheet } from 'react-native';
 import DashboardScreen from '../screens/DashboardScreen';
 import TransactionsScreen from '../screens/TransactionsScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
-import { Colors } from '../constants/colors';
+import StatisticsScreen from '../screens/StatisticsScreen';
+import SettingsScreen from '../screens/SettingsScreen';
+import { useTheme } from '../context/ThemeContext';
 
 const Tab = createBottomTabNavigator();
 
-function TabIcon({ focused, icon, label }: { focused: boolean; icon: string; label: string }) {
+function TabIcon({ focused, icon, label, colors }: { focused: boolean; icon: string; label: string; colors: any }) {
   return (
-    <View style={styles.tabItem}>
-      <Text style={[styles.tabIcon, focused && styles.tabIconActive]}>{icon}</Text>
-      <Text style={[styles.tabLabel, focused && styles.tabLabelActive]}>{label}</Text>
+    <View style={tabIconStyles.container}>
+      <Text style={[tabIconStyles.icon, { color: focused ? colors.primary : colors.textMuted }]}>{icon}</Text>
+      <Text style={[tabIconStyles.label, { color: focused ? colors.primary : colors.textMuted, fontWeight: focused ? '700' : '500' }]}>
+        {label}
+      </Text>
     </View>
   );
 }
 
+const tabIconStyles = StyleSheet.create({
+  container: { alignItems: 'center', justifyContent: 'center', gap: 2 },
+  icon: { fontSize: 20 },
+  label: { fontSize: 10 },
+});
+
 export default function TabNavigator() {
+  const { colors } = useTheme();
+
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: {
+          backgroundColor: colors.tabBar,
+          borderTopColor: colors.tabBarBorder,
+          borderTopWidth: 1,
+          height: 70,
+          paddingBottom: 8,
+          paddingTop: 8,
+        },
         tabBarShowLabel: false,
       }}
     >
@@ -31,7 +50,16 @@ export default function TabNavigator() {
         component={DashboardScreen}
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon="◈" label="Yhteenveto" />
+            <TabIcon focused={focused} icon="◈" label="Yhteenveto" colors={colors} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Statistics"
+        component={StatisticsScreen}
+        options={{
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} icon="≈" label="Tilastot" colors={colors} />
           ),
         }}
       />
@@ -40,8 +68,8 @@ export default function TabNavigator() {
         component={AddTransactionScreen}
         options={{
           tabBarIcon: ({ focused }) => (
-            <View style={[styles.addButton, focused && styles.addButtonActive]}>
-              <Text style={styles.addButtonIcon}>+</Text>
+            <View style={[addBtnStyles.btn, { backgroundColor: colors.primary, shadowColor: colors.primary }, focused && { backgroundColor: '#5854d6' }]}>
+              <Text style={addBtnStyles.icon}>+</Text>
             </View>
           ),
         }}
@@ -51,7 +79,16 @@ export default function TabNavigator() {
         component={TransactionsScreen}
         options={{
           tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon="≡" label="Tapahtumat" />
+            <TabIcon focused={focused} icon="≡" label="Tapahtumat" colors={colors} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} icon="⚙" label="Asetukset" colors={colors} />
           ),
         }}
       />
@@ -59,57 +96,18 @@ export default function TabNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
-  tabBar: {
-    backgroundColor: Colors.tabBar,
-    borderTopColor: Colors.tabBarBorder,
-    borderTopWidth: 1,
-    height: 70,
-    paddingBottom: 8,
-    paddingTop: 8,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  tabIcon: {
-    fontSize: 20,
-    color: Colors.textMuted,
-  },
-  tabIconActive: {
-    color: Colors.primary,
-  },
-  tabLabel: {
-    fontSize: 10,
-    color: Colors.textMuted,
-    fontWeight: '500',
-  },
-  tabLabelActive: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  addButton: {
+const addBtnStyles = StyleSheet.create({
+  btn: {
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: Colors.primary,
     shadowOpacity: 0.4,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 5,
     marginBottom: 8,
   },
-  addButtonActive: {
-    backgroundColor: '#5854d6',
-  },
-  addButtonIcon: {
-    fontSize: 28,
-    color: '#FFFFFF',
-    fontWeight: '300',
-    lineHeight: 30,
-  },
+  icon: { fontSize: 28, color: '#FFFFFF', fontWeight: '300', lineHeight: 30 },
 });
