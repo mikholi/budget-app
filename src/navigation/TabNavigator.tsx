@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text, View, StyleSheet } from 'react-native';
+import { Text, View, StyleSheet, Animated, TouchableOpacity } from 'react-native';
 import DashboardScreen from '../screens/DashboardScreen';
 import TransactionsScreen from '../screens/TransactionsScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
@@ -10,21 +10,95 @@ import { useTheme } from '../context/ThemeContext';
 
 const Tab = createBottomTabNavigator();
 
-function TabIcon({ focused, icon, label, colors }: { focused: boolean; icon: string; label: string; colors: any }) {
+function TabIcon({
+  focused,
+  icon,
+  label,
+  colors,
+}: {
+  focused: boolean;
+  icon: string;
+  label: string;
+  colors: any;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: focused ? 1.12 : 1,
+      useNativeDriver: true,
+      tension: 120,
+      friction: 8,
+    }).start();
+  }, [focused]);
+
   return (
-    <View style={tabIconStyles.container}>
-      <Text style={[tabIconStyles.icon, { color: focused ? colors.primary : colors.textMuted }]}>{icon}</Text>
-      <Text style={[tabIconStyles.label, { color: focused ? colors.primary : colors.textMuted, fontWeight: focused ? '700' : '500' }]}>
+    <Animated.View style={[tabStyles.item, { transform: [{ scale }] }]}>
+      <Text style={[tabStyles.icon, { color: focused ? colors.primary : colors.textMuted }]}>
+        {icon}
+      </Text>
+      <Text
+        style={[
+          tabStyles.label,
+          {
+            color: focused ? colors.primary : colors.textMuted,
+            fontWeight: focused ? '700' : '500',
+          },
+        ]}
+      >
         {label}
       </Text>
-    </View>
+    </Animated.View>
   );
 }
 
-const tabIconStyles = StyleSheet.create({
-  container: { alignItems: 'center', justifyContent: 'center', gap: 2 },
+function AddButton({ focused }: { focused: boolean }) {
+  const { colors } = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const onPressIn = () =>
+    Animated.spring(scale, { toValue: 0.92, useNativeDriver: true, speed: 60, bounciness: 0 }).start();
+
+  const onPressOut = () =>
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 25, bounciness: 8 }).start();
+
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <View
+        style={[
+          addStyles.btn,
+          {
+            backgroundColor: focused ? '#5854d6' : colors.primary,
+            shadowColor: colors.primary,
+          },
+        ]}
+      >
+        <Text style={addStyles.icon}>+</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+const tabStyles = StyleSheet.create({
+  item: { alignItems: 'center', justifyContent: 'center', gap: 2 },
   icon: { fontSize: 20 },
   label: { fontSize: 10 },
+});
+
+const addStyles = StyleSheet.create({
+  btn: {
+    width: 54,
+    height: 54,
+    borderRadius: 17,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+    marginBottom: 6,
+  },
+  icon: { fontSize: 30, color: '#FFFFFF', fontWeight: '300', lineHeight: 32 },
 });
 
 export default function TabNavigator() {
@@ -38,7 +112,7 @@ export default function TabNavigator() {
           backgroundColor: colors.tabBar,
           borderTopColor: colors.tabBarBorder,
           borderTopWidth: 1,
-          height: 70,
+          height: 72,
           paddingBottom: 8,
           paddingTop: 8,
         },
@@ -67,11 +141,7 @@ export default function TabNavigator() {
         name="Add"
         component={AddTransactionScreen}
         options={{
-          tabBarIcon: ({ focused }) => (
-            <View style={[addBtnStyles.btn, { backgroundColor: colors.primary, shadowColor: colors.primary }, focused && { backgroundColor: '#5854d6' }]}>
-              <Text style={addBtnStyles.icon}>+</Text>
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => <AddButton focused={focused} />,
         }}
       />
       <Tab.Screen
@@ -95,19 +165,3 @@ export default function TabNavigator() {
     </Tab.Navigator>
   );
 }
-
-const addBtnStyles = StyleSheet.create({
-  btn: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 5,
-    marginBottom: 8,
-  },
-  icon: { fontSize: 28, color: '#FFFFFF', fontWeight: '300', lineHeight: 30 },
-});

@@ -1,41 +1,106 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudget } from '../context/BudgetContext';
 import { useTheme } from '../context/ThemeContext';
 import { ColorScheme } from '../constants/colors';
 import { Transaction } from '../types';
+import { getCategoryIcon } from '../utils/categoryIcons';
 
 const formatCurrency = (amount: number) =>
   amount.toLocaleString('fi-FI', { style: 'currency', currency: 'EUR' });
 
-const formatDate = (dateStr: string) => {
-  const date = new Date(dateStr);
-  return date.toLocaleDateString('fi-FI', { day: 'numeric', month: 'short' });
-};
+const formatDate = (dateStr: string) =>
+  new Date(dateStr).toLocaleDateString('fi-FI', { day: 'numeric', month: 'short' });
 
-function TransactionItem({ item, colors }: { item: Transaction; colors: ColorScheme }) {
+function AnimatedBalance({ value, style }: { value: number; style: any }) {
+  const anim = useRef(new Animated.Value(value)).current;
+  const [displayed, setDisplayed] = useState(value);
+  const prevValue = useRef(value);
+
+  useEffect(() => {
+    if (prevValue.current === value) return;
+    prevValue.current = value;
+    const id = anim.addListener(({ value: v }) => setDisplayed(v));
+    Animated.timing(anim, {
+      toValue: value,
+      duration: 750,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start(() => anim.removeListener(id));
+  }, [value]);
+
+  return <Text style={style}>{formatCurrency(displayed)}</Text>;
+}
+
+function TransactionItem({
+  item,
+  colors,
+  index,
+}: {
+  item: Transaction;
+  colors: ColorScheme;
+  index: number;
+}) {
   const isIncome = item.type === 'income';
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateX = useRef(new Animated.Value(-16)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 320,
+        delay: 300 + index * 65,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateX, {
+        toValue: 0,
+        duration: 320,
+        delay: 300 + index * 65,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
   return (
-    <View style={[itemStyles.item, { backgroundColor: colors.surface }]}>
-      <View style={[itemStyles.iconBox, { backgroundColor: isIncome ? colors.incomeLight : colors.expenseLight }]}>
-        <Text style={[itemStyles.iconText, { color: isIncome ? colors.income : colors.expense }]}>
-          {isIncome ? '↑' : '↓'}
-        </Text>
+    <Animated.View
+      style={[
+        itemStyles.item,
+        { backgroundColor: colors.surface, opacity, transform: [{ translateX }] },
+      ]}
+    >
+      <View
+        style={[
+          itemStyles.iconBox,
+          { backgroundColor: isIncome ? colors.incomeLight : colors.expenseLight },
+        ]}
+      >
+        <Text style={itemStyles.iconEmoji}>{getCategoryIcon(item.category)}</Text>
       </View>
       <View style={itemStyles.info}>
-        <Text style={[itemStyles.description, { color: colors.textPrimary }]} numberOfLines={1}>
+        <Text
+          style={[itemStyles.description, { color: colors.textPrimary }]}
+          numberOfLines={1}
+        >
           {item.description}
         </Text>
-        <Text style={[itemStyles.category, { color: colors.textSecondary }]}>{item.category}</Text>
+        <Text style={[itemStyles.category, { color: colors.textSecondary }]}>
+          {item.category}
+        </Text>
       </View>
       <View style={itemStyles.right}>
         <Text style={[itemStyles.amount, { color: isIncome ? colors.income : colors.expense }]}>
-          {isIncome ? '+' : '-'}{formatCurrency(item.amount)}
+          {isIncome ? '+' : '-'}
+          {formatCurrency(item.amount)}
         </Text>
-        <Text style={[itemStyles.date, { color: colors.textMuted }]}>{formatDate(item.date)}</Text>
+        <Text style={[itemStyles.date, { color: colors.textMuted }]}>
+          {formatDate(item.date)}
+        </Text>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -43,19 +108,26 @@ const itemStyles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
-    marginBottom: 8,
+    marginBottom: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
-  iconBox: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  iconText: { fontSize: 16, fontWeight: '700' },
+  iconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  iconEmoji: { fontSize: 22 },
   info: { flex: 1 },
-  description: { fontSize: 14, fontWeight: '600' },
+  description: { fontSize: 14, fontWeight: '600', letterSpacing: -0.1 },
   category: { fontSize: 12, marginTop: 2 },
   right: { alignItems: 'flex-end' },
   amount: { fontSize: 14, fontWeight: '700' },
@@ -68,27 +140,75 @@ export default function DashboardScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const recent = transactions.slice(0, 5);
 
+  const heroOpacity = useRef(new Animated.Value(0)).current;
+  const heroTranslateY = useRef(new Animated.Value(-12)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(heroOpacity, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(heroTranslateY, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  const spendingRatio = totalIncome > 0 ? Math.min(totalExpenses / totalIncome, 1) : 0;
+  const isOverBudget = totalExpenses > totalIncome && totalIncome > 0;
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        <View style={styles.heroCard}>
-          <Text style={styles.heroLabel}>Kokonaisbudjetti</Text>
-          <Text style={[styles.balanceAmount, { color: balance >= 0 ? '#FFFFFF' : '#FCA5A5' }]}>
-            {formatCurrency(balance)}
-          </Text>
+        <Animated.View
+          style={[
+            styles.hero,
+            { opacity: heroOpacity, transform: [{ translateY: heroTranslateY }] },
+          ]}
+        >
+          <View style={styles.circle1} />
+          <View style={styles.circle2} />
+
+          <Text style={styles.heroLabel}>KOKONAISBUDJETTI</Text>
+          <AnimatedBalance
+            value={balance}
+            style={[styles.balanceAmount, { color: balance >= 0 ? '#FFFFFF' : '#FCA5A5' }]}
+          />
           <Text style={styles.heroMonth}>
             {new Date().toLocaleDateString('fi-FI', { month: 'long', year: 'numeric' })}
           </Text>
-        </View>
+
+          {totalIncome > 0 && (
+            <View style={styles.progressWrapper}>
+              <View style={styles.progressBg}>
+                <View style={{ flex: spendingRatio, backgroundColor: isOverBudget ? '#FCA5A5' : 'rgba(255,255,255,0.9)' }} />
+                <View style={{ flex: Math.max(0, 1 - spendingRatio) }} />
+              </View>
+              <Text style={styles.progressText}>
+                {isOverBudget
+                  ? `Ylitetty ${formatCurrency(totalExpenses - totalIncome)}`
+                  : `${(spendingRatio * 100).toFixed(0)} % budjetista käytetty`}
+              </Text>
+            </View>
+          )}
+        </Animated.View>
 
         <View style={styles.summaryRow}>
           <View style={[styles.summaryCard, { backgroundColor: colors.surface }]}>
+            <View style={[styles.cardAccent, { backgroundColor: colors.income }]} />
             <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Tulot</Text>
             <Text style={[styles.summaryAmount, { color: colors.income }]}>
               {formatCurrency(totalIncome)}
             </Text>
           </View>
           <View style={[styles.summaryCard, { backgroundColor: colors.surface }]}>
+            <View style={[styles.cardAccent, { backgroundColor: colors.expense }]} />
             <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Menot</Text>
             <Text style={[styles.summaryAmount, { color: colors.expense }]}>
               {formatCurrency(totalExpenses)}
@@ -97,16 +217,23 @@ export default function DashboardScreen() {
         </View>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Viimeisimmät tapahtumat</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            Viimeisimmät tapahtumat
+          </Text>
           {recent.length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Ei vielä tapahtumia.</Text>
+              <Text style={styles.emptyIcon}>💳</Text>
+              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                Ei vielä tapahtumia.
+              </Text>
               <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>
                 Lisää ensimmäinen tapahtuma + -välilehdeltä.
               </Text>
             </View>
           ) : (
-            recent.map((item) => <TransactionItem key={item.id} item={item} colors={colors} />)
+            recent.map((item, index) => (
+              <TransactionItem key={item.id} item={item} colors={colors} index={index} />
+            ))
           )}
         </View>
       </ScrollView>
@@ -117,33 +244,108 @@ export default function DashboardScreen() {
 const makeStyles = (colors: ColorScheme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingBottom: 24 },
-    heroCard: {
+    scroll: { paddingBottom: 32 },
+    hero: {
       backgroundColor: colors.primary,
       paddingHorizontal: 24,
-      paddingTop: 24,
-      paddingBottom: 40,
+      paddingTop: 28,
+      paddingBottom: 48,
       alignItems: 'center',
+      overflow: 'hidden',
     },
-    heroLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 14, fontWeight: '500', marginBottom: 8 },
-    balanceAmount: { fontSize: 40, fontWeight: '700', letterSpacing: -1 },
-    heroMonth: { color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 6, textTransform: 'capitalize' },
-    summaryRow: { flexDirection: 'row', marginHorizontal: 16, marginTop: -20, gap: 12 },
+    circle1: {
+      position: 'absolute',
+      width: 240,
+      height: 240,
+      borderRadius: 120,
+      backgroundColor: 'rgba(255,255,255,0.07)',
+      top: -90,
+      right: -60,
+    },
+    circle2: {
+      position: 'absolute',
+      width: 170,
+      height: 170,
+      borderRadius: 85,
+      backgroundColor: 'rgba(255,255,255,0.05)',
+      bottom: -70,
+      left: -30,
+    },
+    heroLabel: {
+      color: 'rgba(255,255,255,0.6)',
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 1.2,
+      marginBottom: 10,
+    },
+    balanceAmount: {
+      fontSize: 44,
+      fontWeight: '700',
+      letterSpacing: -1.5,
+      color: '#FFF',
+    },
+    heroMonth: {
+      color: 'rgba(255,255,255,0.6)',
+      fontSize: 13,
+      marginTop: 6,
+      textTransform: 'capitalize',
+    },
+    progressWrapper: { width: '100%', marginTop: 22 },
+    progressBg: {
+      height: 4,
+      backgroundColor: 'rgba(255,255,255,0.2)',
+      borderRadius: 2,
+      overflow: 'hidden',
+      flexDirection: 'row',
+      marginBottom: 8,
+    },
+    progressText: {
+      color: 'rgba(255,255,255,0.65)',
+      fontSize: 12,
+      textAlign: 'center',
+    },
+    summaryRow: {
+      flexDirection: 'row',
+      marginHorizontal: 16,
+      marginTop: -24,
+      gap: 12,
+    },
     summaryCard: {
       flex: 1,
-      borderRadius: 16,
+      borderRadius: 18,
       padding: 16,
+      paddingLeft: 20,
       shadowColor: '#000',
-      shadowOpacity: 0.06,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 3,
+      shadowOpacity: 0.08,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 5,
+      overflow: 'hidden',
     },
-    summaryLabel: { fontSize: 12, fontWeight: '500', marginBottom: 6 },
-    summaryAmount: { fontSize: 18, fontWeight: '700' },
-    section: { marginTop: 24, paddingHorizontal: 16 },
-    sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 12 },
+    cardAccent: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: 4,
+    },
+    summaryLabel: {
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.4,
+      marginBottom: 6,
+      textTransform: 'uppercase',
+    },
+    summaryAmount: { fontSize: 18, fontWeight: '700', letterSpacing: -0.5 },
+    section: { marginTop: 26, paddingHorizontal: 16 },
+    sectionTitle: {
+      fontSize: 16,
+      fontWeight: '700',
+      marginBottom: 14,
+      letterSpacing: -0.3,
+    },
     emptyState: { alignItems: 'center', paddingVertical: 40 },
+    emptyIcon: { fontSize: 44, marginBottom: 12 },
     emptyText: { fontSize: 16, fontWeight: '600' },
-    emptySubtext: { fontSize: 13, marginTop: 6, textAlign: 'center' },
+    emptySubtext: { fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 20 },
   });

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudget } from '../context/BudgetContext';
 import { useTheme } from '../context/ThemeContext';
@@ -12,6 +12,46 @@ const formatCurrency = (amount: number) =>
   amount.toLocaleString('fi-FI', { style: 'currency', currency: 'EUR' });
 
 type StatsTab = 'monthly' | 'categories';
+
+function AnimatedBar({
+  targetRatio,
+  color,
+  delay = 0,
+}: {
+  targetRatio: number;
+  color: string;
+  delay?: number;
+}) {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    anim.setValue(0);
+    Animated.timing(anim, {
+      toValue: targetRatio,
+      duration: 600,
+      delay,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [targetRatio]);
+
+  const width = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', `${Math.max(targetRatio * 100, 0)}%`],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        height: '100%',
+        width,
+        backgroundColor: color,
+        borderRadius: 6,
+        minWidth: targetRatio > 0 ? 4 : 0,
+      }}
+    />
+  );
+}
 
 export default function StatisticsScreen() {
   const { transactions } = useBudget();
@@ -48,7 +88,6 @@ export default function StatisticsScreen() {
   const totalExpenses = categoryData.reduce((s, d) => s + d.amount, 0);
   const maxMonthly = Math.max(...monthlyData.flatMap((d) => [d.income, d.expense]), 1);
   const maxCategory = categoryData.length > 0 ? categoryData[0].amount : 1;
-
   const hasData = transactions.length > 0;
 
   return (
@@ -63,6 +102,7 @@ export default function StatisticsScreen() {
             key={key}
             style={[styles.filterBtn, tab === key && styles.filterBtnActive]}
             onPress={() => setTab(key)}
+            activeOpacity={0.7}
           >
             <Text style={[styles.filterLabel, tab === key && styles.filterLabelActive]}>
               {label}
@@ -75,115 +115,141 @@ export default function StatisticsScreen() {
         {!hasData && (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📊</Text>
-            <Text style={styles.emptyText}>Ei vielä tapahtumia.</Text>
-            <Text style={styles.emptySubtext}>Lisää tapahtumia nähdäksesi tilastot.</Text>
+            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+              Ei vielä tapahtumia.
+            </Text>
+            <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>
+              Lisää tapahtumia nähdäksesi tilastot.
+            </Text>
           </View>
         )}
 
         {hasData && tab === 'monthly' && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Tulot vs. Menot — viimeiset 6 kk</Text>
+            <Text style={styles.cardTitle}>Tulot vs. Menot</Text>
+            <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
+              Viimeiset 6 kuukautta
+            </Text>
+
             <View style={styles.legend}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: colors.income }]} />
-                <Text style={styles.legendLabel}>Tulot</Text>
+                <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>Tulot</Text>
               </View>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: colors.expense }]} />
-                <Text style={styles.legendLabel}>Menot</Text>
+                <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>Menot</Text>
               </View>
             </View>
 
             {monthlyData.map((d, i) => (
               <View key={i} style={styles.barGroup}>
-                <Text style={styles.barMonthLabel}>{d.label}</Text>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        width: `${(d.income / maxMonthly) * 100}%` as any,
-                        backgroundColor: colors.income,
-                      },
-                    ]}
+                <Text style={[styles.barMonthLabel, { color: colors.textSecondary }]}>
+                  {d.label}
+                </Text>
+                <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
+                  <AnimatedBar
+                    targetRatio={d.income / maxMonthly}
+                    color={colors.income}
+                    delay={i * 60}
                   />
-                  {d.income > 0 && (
-                    <Text style={styles.barValueLabel}>{formatCurrency(d.income)}</Text>
-                  )}
                 </View>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        width: `${(d.expense / maxMonthly) * 100}%` as any,
-                        backgroundColor: colors.expense,
-                      },
-                    ]}
+                <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
+                  <AnimatedBar
+                    targetRatio={d.expense / maxMonthly}
+                    color={colors.expense}
+                    delay={i * 60 + 30}
                   />
-                  {d.expense > 0 && (
-                    <Text style={styles.barValueLabel}>{formatCurrency(d.expense)}</Text>
-                  )}
                 </View>
+                {(d.income > 0 || d.expense > 0) && (
+                  <View style={styles.barValues}>
+                    {d.income > 0 && (
+                      <Text style={[styles.barValueText, { color: colors.income }]}>
+                        +{formatCurrency(d.income)}
+                      </Text>
+                    )}
+                    {d.expense > 0 && (
+                      <Text style={[styles.barValueText, { color: colors.expense }]}>
+                        -{formatCurrency(d.expense)}
+                      </Text>
+                    )}
+                  </View>
+                )}
               </View>
             ))}
           </View>
         )}
 
-        {hasData && tab === 'categories' && (
+        {hasData && tab === 'categories' && categoryData.length === 0 && (
+          <View style={styles.card}>
+            <Text style={[styles.emptyText, { color: colors.textSecondary, textAlign: 'center', paddingVertical: 20 }]}>
+              Ei menotapahtumia.
+            </Text>
+          </View>
+        )}
+
+        {hasData && tab === 'categories' && categoryData.length > 0 && (
           <>
-            {categoryData.length === 0 ? (
-              <View style={styles.card}>
-                <Text style={styles.emptyText}>Ei menotapahtumia.</Text>
-              </View>
-            ) : (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Menot kategorioittain</Text>
-                <Text style={styles.totalLabel}>Yhteensä {formatCurrency(totalExpenses)}</Text>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Menot kategorioittain</Text>
+              <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
+                Yhteensä {formatCurrency(totalExpenses)}
+              </Text>
 
-                {categoryData.map((d, i) => {
-                  const pct = totalExpenses > 0 ? (d.amount / totalExpenses) * 100 : 0;
-                  const color = CHART_COLORS[i % CHART_COLORS.length];
-                  return (
-                    <View key={d.cat} style={styles.catRow}>
-                      <View style={styles.catHeader}>
-                        <View style={[styles.catDot, { backgroundColor: color }]} />
-                        <Text style={styles.catName}>{d.cat}</Text>
-                        <Text style={styles.catPct}>{pct.toFixed(0)}%</Text>
-                        <Text style={styles.catAmount}>{formatCurrency(d.amount)}</Text>
-                      </View>
-                      <View style={styles.catBarBg}>
-                        <View
-                          style={[
-                            styles.catBarFill,
-                            {
-                              width: `${(d.amount / maxCategory) * 100}%` as any,
-                              backgroundColor: color,
-                            },
-                          ]}
-                        />
-                      </View>
+              {categoryData.map((d, i) => {
+                const pct = totalExpenses > 0 ? (d.amount / totalExpenses) * 100 : 0;
+                const color = CHART_COLORS[i % CHART_COLORS.length];
+                return (
+                  <View key={d.cat} style={styles.catRow}>
+                    <View style={styles.catHeader}>
+                      <View style={[styles.catDot, { backgroundColor: color }]} />
+                      <Text style={[styles.catName, { color: colors.textPrimary }]}>{d.cat}</Text>
+                      <Text style={[styles.catPct, { color: colors.textSecondary }]}>
+                        {pct.toFixed(0)}%
+                      </Text>
+                      <Text style={[styles.catAmount, { color: colors.textPrimary }]}>
+                        {formatCurrency(d.amount)}
+                      </Text>
                     </View>
-                  );
-                })}
-              </View>
-            )}
+                    <View style={[styles.catBarBg, { backgroundColor: colors.border }]}>
+                      <AnimatedBar
+                        targetRatio={d.amount / maxCategory}
+                        color={color}
+                        delay={i * 80}
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
 
-            {categoryData.length > 0 && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>Eniten kuluttavat kategoriat</Text>
-                {categoryData.slice(0, 3).map((d, i) => {
-                  const medals = ['🥇', '🥈', '🥉'];
-                  return (
-                    <View key={d.cat} style={styles.topRow}>
-                      <Text style={styles.topMedal}>{medals[i]}</Text>
-                      <Text style={styles.topName}>{d.cat}</Text>
-                      <Text style={styles.topAmount}>{formatCurrency(d.amount)}</Text>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Eniten kuluttavat</Text>
+              {categoryData.slice(0, 3).map((d, i) => {
+                const medals = ['🥇', '🥈', '🥉'];
+                const pct = totalExpenses > 0 ? (d.amount / totalExpenses) * 100 : 0;
+                return (
+                  <View
+                    key={d.cat}
+                    style={[
+                      styles.topRow,
+                      i < 2 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+                    ]}
+                  >
+                    <Text style={styles.topMedal}>{medals[i]}</Text>
+                    <View style={styles.topInfo}>
+                      <Text style={[styles.topName, { color: colors.textPrimary }]}>{d.cat}</Text>
+                      <Text style={[styles.topPct, { color: colors.textMuted }]}>
+                        {pct.toFixed(0)} % kaikista menoista
+                      </Text>
                     </View>
-                  );
-                })}
-              </View>
-            )}
+                    <Text style={[styles.topAmount, { color: colors.expense }]}>
+                      {formatCurrency(d.amount)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
           </>
         )}
       </ScrollView>
@@ -195,7 +261,7 @@ const makeStyles = (colors: ColorScheme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     header: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
-    title: { fontSize: 24, fontWeight: '700', color: colors.textPrimary },
+    title: { fontSize: 24, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.5 },
     filterRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 12 },
     filterBtn: {
       paddingHorizontal: 16,
@@ -211,83 +277,51 @@ const makeStyles = (colors: ColorScheme) =>
     scroll: { padding: 16, paddingBottom: 40 },
     card: {
       backgroundColor: colors.surface,
-      borderRadius: 16,
-      padding: 16,
+      borderRadius: 18,
+      padding: 18,
       marginBottom: 16,
       shadowColor: '#000',
       shadowOpacity: 0.06,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 3,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 3 },
+      elevation: 4,
     },
     cardTitle: {
       fontSize: 15,
       fontWeight: '700',
       color: colors.textPrimary,
-      marginBottom: 4,
+      letterSpacing: -0.2,
     },
-    totalLabel: {
-      fontSize: 12,
-      color: colors.textSecondary,
-      marginBottom: 16,
-    },
-    legend: { flexDirection: 'row', gap: 16, marginBottom: 16 },
+    cardSubtitle: { fontSize: 12, marginTop: 2, marginBottom: 16 },
+    legend: { flexDirection: 'row', gap: 16, marginBottom: 14 },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     legendDot: { width: 10, height: 10, borderRadius: 5 },
-    legendLabel: { fontSize: 12, color: colors.textSecondary },
-    barGroup: { marginBottom: 10 },
-    barMonthLabel: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: colors.textSecondary,
-      marginBottom: 4,
-    },
+    legendLabel: { fontSize: 12 },
+    barGroup: { marginBottom: 14 },
+    barMonthLabel: { fontSize: 12, fontWeight: '600', marginBottom: 5 },
     barTrack: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      height: 16,
-      backgroundColor: colors.border,
-      borderRadius: 8,
+      height: 14,
+      borderRadius: 7,
       overflow: 'hidden',
       marginBottom: 4,
     },
-    barFill: { height: 16, borderRadius: 8, minWidth: 4 },
-    barValueLabel: {
-      position: 'absolute',
-      right: 6,
-      fontSize: 10,
-      color: colors.textMuted,
-    },
-    catRow: { marginBottom: 12 },
-    catHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+    barValues: { flexDirection: 'row', gap: 12, marginTop: 2 },
+    barValueText: { fontSize: 11, fontWeight: '600' },
+    catRow: { marginBottom: 14 },
+    catHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 7 },
     catDot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
-    catName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-    catPct: { fontSize: 12, color: colors.textSecondary, marginRight: 8 },
-    catAmount: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-    catBarBg: {
-      height: 8,
-      backgroundColor: colors.border,
-      borderRadius: 4,
-      overflow: 'hidden',
-    },
-    catBarFill: { height: 8, borderRadius: 4 },
-    topRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-    },
-    topMedal: { fontSize: 20, marginRight: 10 },
-    topName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-    topAmount: { fontSize: 14, fontWeight: '700', color: colors.expense },
+    catName: { flex: 1, fontSize: 14, fontWeight: '600' },
+    catPct: { fontSize: 12, marginRight: 8 },
+    catAmount: { fontSize: 14, fontWeight: '700' },
+    catBarBg: { height: 10, borderRadius: 5, overflow: 'hidden' },
+    topRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+    topMedal: { fontSize: 22, marginRight: 12 },
+    topInfo: { flex: 1 },
+    topName: { fontSize: 14, fontWeight: '600' },
+    topPct: { fontSize: 11, marginTop: 2 },
+    topAmount: { fontSize: 15, fontWeight: '700' },
     emptyState: { alignItems: 'center', paddingTop: 60 },
     emptyIcon: { fontSize: 48, marginBottom: 12 },
-    emptyText: { fontSize: 16, fontWeight: '600', color: colors.textSecondary },
-    emptySubtext: {
-      fontSize: 13,
-      color: colors.textMuted,
-      marginTop: 6,
-      textAlign: 'center',
-    },
+    emptyText: { fontSize: 16, fontWeight: '600' },
+    emptySubtext: { fontSize: 13, marginTop: 6, textAlign: 'center' },
   });
