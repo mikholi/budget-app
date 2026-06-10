@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { UIManager, Platform } from 'react-native';
 import { BudgetProvider } from './src/context/BudgetContext';
+import { BillsProvider } from './src/context/BillsContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import TabNavigator from './src/navigation/TabNavigator';
 
@@ -35,7 +36,9 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <BudgetProvider>
-          <AppContent />
+          <BillsProvider>
+            <AppContent />
+          </BillsProvider>
         </BudgetProvider>
       </ThemeProvider>
     </SafeAreaProvider>

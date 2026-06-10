@@ -2,9 +2,10 @@ import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudget } from '../context/BudgetContext';
+import { useBills } from '../context/BillsContext';
 import { useTheme } from '../context/ThemeContext';
 import { ColorScheme } from '../constants/colors';
-import { Transaction } from '../types';
+import { Transaction, Bill } from '../types';
 import { getCategoryIcon } from '../utils/categoryIcons';
 
 const formatCurrency = (amount: number) =>
@@ -134,11 +135,79 @@ const itemStyles = StyleSheet.create({
   date: { fontSize: 11, marginTop: 2 },
 });
 
+function UpcomingBillItem({ bill, colors }: { bill: Bill; colors: ColorScheme }) {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const due = new Date(bill.dueDate);
+  due.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+
+  const isOverdue = diffDays < 0;
+  const isToday = diffDays === 0;
+  const dotColor = isOverdue ? colors.expense : isToday ? '#F59E0B' : colors.primary;
+
+  return (
+    <View style={[upcomingStyles.row, { backgroundColor: colors.surface }]}>
+      <View style={[upcomingStyles.dot, { backgroundColor: dotColor }]} />
+      <View style={upcomingStyles.info}>
+        <Text style={[upcomingStyles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+          {bill.name}
+        </Text>
+        <Text style={[upcomingStyles.date, { color: colors.textMuted }]}>
+          {isOverdue
+            ? `Erääntynyt ${Math.abs(diffDays)} pv sitten`
+            : isToday
+            ? 'Erääntyy tänään'
+            : diffDays === 1
+            ? 'Erääntyy huomenna'
+            : `${diffDays} pv kuluttua`}
+        </Text>
+      </View>
+      <Text style={[upcomingStyles.amount, { color: isOverdue ? colors.expense : colors.textPrimary }]}>
+        {bill.amount.toLocaleString('fi-FI', { style: 'currency', currency: 'EUR' })}
+      </Text>
+    </View>
+  );
+}
+
+const upcomingStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 12 },
+  info: { flex: 1 },
+  name: { fontSize: 14, fontWeight: '600' },
+  date: { fontSize: 11, marginTop: 2 },
+  amount: { fontSize: 13, fontWeight: '700' },
+});
+
 export default function DashboardScreen() {
   const { balance, totalIncome, totalExpenses, transactions } = useBudget();
+  const { bills } = useBills();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const recent = transactions.slice(0, 5);
+
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const upcomingBills = bills
+    .filter((b) => !b.isPaid)
+    .filter((b) => {
+      const due = new Date(b.dueDate);
+      due.setHours(0, 0, 0, 0);
+      const diff = Math.round((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      return diff <= 7;
+    })
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 
   const heroOpacity = useRef(new Animated.Value(0)).current;
   const heroTranslateY = useRef(new Animated.Value(-12)).current;
@@ -215,6 +284,17 @@ export default function DashboardScreen() {
             </Text>
           </View>
         </View>
+
+        {upcomingBills.length > 0 && (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Lähestyvät laskut
+            </Text>
+            {upcomingBills.map((bill) => (
+              <UpcomingBillItem key={bill.id} bill={bill} colors={colors} />
+            ))}
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
