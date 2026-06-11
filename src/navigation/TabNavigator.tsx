@@ -1,10 +1,8 @@
 import React, { useRef, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text, View, StyleSheet, Animated, TouchableOpacity } from 'react-native';
+import { Text, View, StyleSheet, Animated } from 'react-native';
 import DashboardScreen from '../screens/DashboardScreen';
-import TransactionsScreen from '../screens/TransactionsScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
-import AddBillScreen from '../screens/AddBillScreen';
 import BillsScreen from '../screens/BillsScreen';
 import StatisticsScreen from '../screens/StatisticsScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -59,12 +57,6 @@ function AddButton({ focused }: { focused: boolean }) {
   const { colors } = useTheme();
   const scale = useRef(new Animated.Value(1)).current;
 
-  const onPressIn = () =>
-    Animated.spring(scale, { toValue: 0.92, useNativeDriver: true, speed: 60, bounciness: 0 }).start();
-
-  const onPressOut = () =>
-    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 25, bounciness: 8 }).start();
-
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
       <View
@@ -103,41 +95,6 @@ const addStyles = StyleSheet.create({
   },
   icon: { fontSize: 30, color: '#FFFFFF', fontWeight: '300', lineHeight: 32 },
 });
-
-function BillsBadge({ colors }: { colors: any }) {
-  const { bills } = useBills();
-  const overdueCount = bills.filter((b) => {
-    if (b.isPaid) return false;
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const due = new Date(b.dueDate);
-    due.setHours(0, 0, 0, 0);
-    return due < now;
-  }).length;
-
-  const urgentCount = bills.filter((b) => {
-    if (b.isPaid) return false;
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const due = new Date(b.dueDate);
-    due.setHours(0, 0, 0, 0);
-    const diff = Math.round((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-    return diff >= 0 && diff <= 3;
-  }).length;
-
-  const count = overdueCount + urgentCount;
-
-  return (
-    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <TabIcon focused={false} icon="▤" label="Laskut" colors={colors} />
-      {count > 0 && (
-        <View style={[badgeStyles.badge, { backgroundColor: overdueCount > 0 ? colors.expense : '#F59E0B' }]}>
-          <Text style={badgeStyles.badgeText}>{count}</Text>
-        </View>
-      )}
-    </View>
-  );
-}
 
 function BillsBadgeFocused({ focused, colors }: { focused: boolean; colors: any }) {
   const { bills } = useBills();
@@ -201,8 +158,18 @@ export default function TabNavigator() {
           borderTopColor: colors.tabBarBorder,
           borderTopWidth: 1,
           height: 72,
-          paddingBottom: 8,
-          paddingTop: 8,
+          paddingBottom: 0,
+          paddingTop: 0,
+        },
+        tabBarItemStyle: {
+          justifyContent: 'center',
+          alignItems: 'center',
+          paddingVertical: 0,
+        },
+        tabBarIconStyle: {
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
         },
         tabBarShowLabel: false,
       }}
@@ -230,15 +197,6 @@ export default function TabNavigator() {
         component={AddTransactionScreen}
         options={{
           tabBarIcon: ({ focused }) => <AddButton focused={focused} />,
-        }}
-      />
-      <Tab.Screen
-        name="Transactions"
-        component={TransactionsScreen}
-        options={{
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon="≡" label="Tapahtumat" colors={colors} />
-          ),
         }}
       />
       <Tab.Screen

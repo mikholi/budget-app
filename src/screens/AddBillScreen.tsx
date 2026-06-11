@@ -15,22 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBills } from '../context/BillsContext';
 import { useTheme } from '../context/ThemeContext';
 import { ColorScheme } from '../constants/colors';
+import CalendarModal from '../components/CalendarModal';
 
-const formatDateInput = (text: string): string => {
-  const digits = text.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`;
-};
-
-const parseFinnishDate = (dateStr: string): Date | null => {
-  const parts = dateStr.split('.');
-  if (parts.length !== 3 || parts[2].length < 4) return null;
-  const [day, month, year] = parts.map(Number);
-  if (!day || !month || !year) return null;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return new Date(year, month - 1, day, 12, 0, 0);
-};
+const formatDisplayDate = (date: Date): string =>
+  date.toLocaleDateString('fi-FI', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function Field({
   label,
@@ -61,7 +49,8 @@ export default function AddBillScreen() {
 
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [dueDateObj, setDueDateObj] = useState<Date | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [bankAccount, setBankAccount] = useState('');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [referenceMessage, setReferenceMessage] = useState('');
@@ -77,8 +66,7 @@ export default function AddBillScreen() {
     if (!name.trim()) { Alert.alert('Virhe', 'Anna laskun nimi.'); return; }
     const numAmount = parseFloat(amount.replace(',', '.'));
     if (isNaN(numAmount) || numAmount <= 0) { Alert.alert('Virhe', 'Syötä kelvollinen summa.'); return; }
-    const parsedDate = parseFinnishDate(dueDate);
-    if (!parsedDate) { Alert.alert('Virhe', 'Syötä eräpäivä muodossa PP.KK.VVVV.'); return; }
+    if (!dueDateObj) { Alert.alert('Virhe', 'Valitse eräpäivä.'); return; }
     if (!bankAccount.trim()) { Alert.alert('Virhe', 'Anna pankkitilinumero.'); return; }
 
     Animated.sequence([
@@ -89,7 +77,7 @@ export default function AddBillScreen() {
     await addBill({
       name: name.trim(),
       amount: numAmount,
-      dueDate: parsedDate.toISOString(),
+      dueDate: dueDateObj.toISOString(),
       bankAccount: bankAccount.trim().replace(/\s/g, '').toUpperCase(),
       referenceNumber: referenceNumber.trim(),
       referenceMessage: referenceMessage.trim(),
@@ -97,7 +85,7 @@ export default function AddBillScreen() {
 
     setName('');
     setAmount('');
-    setDueDate('');
+    setDueDateObj(null);
     setBankAccount('');
     setReferenceNumber('');
     setReferenceMessage('');
@@ -139,16 +127,25 @@ export default function AddBillScreen() {
           </View>
 
           <Field label="Eräpäivä" colors={colors}>
-            <TextInput
-              style={inputStyle}
-              value={dueDate}
-              onChangeText={(t) => setDueDate(formatDateInput(t))}
-              placeholder="PP.KK.VVVV"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="numeric"
-              maxLength={10}
-            />
+            <TouchableOpacity
+              style={[styles.dateBtn, { backgroundColor: colors.surface, borderColor: dueDateObj ? colors.primary : colors.border }]}
+              onPress={() => setCalendarOpen(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={{ fontSize: 15, color: dueDateObj ? colors.textPrimary : colors.textMuted }}>
+                {dueDateObj ? formatDisplayDate(dueDateObj) : 'Valitse päivämäärä'}
+              </Text>
+              <Text style={{ fontSize: 16, color: colors.primary }}>📅</Text>
+            </TouchableOpacity>
           </Field>
+
+          <CalendarModal
+            visible={calendarOpen}
+            selected={dueDateObj}
+            onConfirm={(date) => { setDueDateObj(date); setCalendarOpen(false); }}
+            onDismiss={() => setCalendarOpen(false)}
+            colors={colors}
+          />
 
           <Field label="Pankkitilinumero (IBAN)" colors={colors}>
             <TextInput
@@ -217,6 +214,14 @@ const makeStyles = (colors: ColorScheme) =>
       padding: 14,
       fontSize: 15,
       borderWidth: 1,
+    },
+    dateBtn: {
+      borderRadius: 14,
+      padding: 14,
+      borderWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
     },
     submitBtn: {
       marginHorizontal: 16,

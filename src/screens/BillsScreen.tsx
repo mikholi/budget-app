@@ -18,6 +18,7 @@ import { useBills } from '../context/BillsContext';
 import { useTheme } from '../context/ThemeContext';
 import { ColorScheme } from '../constants/colors';
 import { Bill } from '../types';
+import CalendarModal from '../components/CalendarModal';
 
 const formatCurrency = (amount: number) =>
   amount.toLocaleString('fi-FI', { style: 'currency', currency: 'EUR' });
@@ -28,21 +29,6 @@ const formatDate = (dateStr: string) =>
 const formatIBAN = (iban: string) =>
   iban.replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim();
 
-const formatDateInput = (text: string): string => {
-  const digits = text.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`;
-};
-
-const parseFinnishDate = (dateStr: string): Date | null => {
-  const parts = dateStr.split('.');
-  if (parts.length !== 3 || parts[2].length < 4) return null;
-  const [day, month, year] = parts.map(Number);
-  if (!day || !month || !year) return null;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return new Date(year, month - 1, day, 12, 0, 0);
-};
 
 type Urgency = 'overdue' | 'today' | 'soon' | 'upcoming' | 'paid';
 
@@ -208,7 +194,8 @@ function AddBillModal({
   const { addBill } = useBills();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [dueDateObj, setDueDateObj] = useState<Date | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [bankAccount, setBankAccount] = useState('');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [referenceMessage, setReferenceMessage] = useState('');
@@ -219,7 +206,7 @@ function AddBillModal({
   ];
 
   const reset = () => {
-    setName(''); setAmount(''); setDueDate('');
+    setName(''); setAmount(''); setDueDateObj(null);
     setBankAccount(''); setReferenceNumber(''); setReferenceMessage('');
   };
 
@@ -227,14 +214,13 @@ function AddBillModal({
     if (!name.trim()) { Alert.alert('Virhe', 'Anna laskun nimi.'); return; }
     const numAmount = parseFloat(amount.replace(',', '.'));
     if (isNaN(numAmount) || numAmount <= 0) { Alert.alert('Virhe', 'Syötä kelvollinen summa.'); return; }
-    const parsedDate = parseFinnishDate(dueDate);
-    if (!parsedDate) { Alert.alert('Virhe', 'Syötä eräpäivä muodossa PP.KK.VVVV.'); return; }
+    if (!dueDateObj) { Alert.alert('Virhe', 'Valitse eräpäivä.'); return; }
     if (!bankAccount.trim()) { Alert.alert('Virhe', 'Anna pankkitilinumero.'); return; }
 
     await addBill({
       name: name.trim(),
       amount: numAmount,
-      dueDate: parsedDate.toISOString(),
+      dueDate: dueDateObj.toISOString(),
       bankAccount: bankAccount.trim().replace(/\s/g, '').toUpperCase(),
       referenceNumber: referenceNumber.trim(),
       referenceMessage: referenceMessage.trim(),
@@ -276,13 +262,43 @@ function AddBillModal({
               />
             </View>
 
+            <View style={modalStyles.fieldGroup}>
+              <Text style={[modalStyles.fieldLabel, { color: colors.textSecondary }]}>Laskun nimi</Text>
+              <TextInput
+                style={inputStyle}
+                value={name}
+                onChangeText={setName}
+                placeholder="Esim. Sähkölasku"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="sentences"
+              />
+            </View>
+
+            <View style={modalStyles.fieldGroup}>
+              <Text style={[modalStyles.fieldLabel, { color: colors.textSecondary }]}>Eräpäivä</Text>
+              <TouchableOpacity
+                style={[
+                  modalStyles.input,
+                  modalStyles.dateBtn,
+                  { backgroundColor: colors.background, borderColor: dueDateObj ? colors.primary : colors.border },
+                ]}
+                onPress={() => setCalendarOpen(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={{ fontSize: 15, color: dueDateObj ? colors.textPrimary : colors.textMuted }}>
+                  {dueDateObj
+                    ? dueDateObj.toLocaleDateString('fi-FI', { day: 'numeric', month: 'long', year: 'numeric' })
+                    : 'Valitse päivämäärä'}
+                </Text>
+                <Text style={{ fontSize: 16 }}>📅</Text>
+              </TouchableOpacity>
+            </View>
+
             {[
-              { label: 'Laskun nimi', value: name, onChange: setName, placeholder: 'Esim. Sähkölasku', keyboard: 'default' as const },
-              { label: 'Eräpäivä', value: dueDate, onChange: (t: string) => setDueDate(formatDateInput(t)), placeholder: 'PP.KK.VVVV', keyboard: 'numeric' as const, maxLength: 10 },
               { label: 'Pankkitilinumero (IBAN)', value: bankAccount, onChange: (t: string) => setBankAccount(t.toUpperCase()), placeholder: 'FI00 0000 0000 0000 00', keyboard: 'default' as const },
               { label: 'Viitenumero', value: referenceNumber, onChange: setReferenceNumber, placeholder: 'Esim. 1234 56789', keyboard: 'numeric' as const },
               { label: 'Viiteviesti (valinnainen)', value: referenceMessage, onChange: setReferenceMessage, placeholder: 'Vapaamuotoinen viesti', keyboard: 'default' as const },
-            ].map(({ label, value, onChange, placeholder, keyboard, maxLength }) => (
+            ].map(({ label, value, onChange, placeholder, keyboard }) => (
               <View key={label} style={modalStyles.fieldGroup}>
                 <Text style={[modalStyles.fieldLabel, { color: colors.textSecondary }]}>{label}</Text>
                 <TextInput
@@ -292,11 +308,18 @@ function AddBillModal({
                   placeholder={placeholder}
                   placeholderTextColor={colors.textMuted}
                   keyboardType={keyboard}
-                  maxLength={maxLength}
                   autoCapitalize={label.includes('IBAN') ? 'characters' : 'sentences'}
                 />
               </View>
             ))}
+
+            <CalendarModal
+              visible={calendarOpen}
+              selected={dueDateObj}
+              onConfirm={(date) => { setDueDateObj(date); setCalendarOpen(false); }}
+              onDismiss={() => setCalendarOpen(false)}
+              colors={colors}
+            />
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -332,6 +355,7 @@ const modalStyles = StyleSheet.create({
   fieldGroup: { marginHorizontal: 16, marginBottom: 16 },
   fieldLabel: { fontSize: 11, fontWeight: '700', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.8 },
   input: { borderRadius: 14, padding: 14, fontSize: 15, borderWidth: 1 },
+  dateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });
 
 export default function BillsScreen() {

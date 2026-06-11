@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Animated, Easing, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBudget } from '../context/BudgetContext';
 import { useBills } from '../context/BillsContext';
@@ -190,12 +190,28 @@ const upcomingStyles = StyleSheet.create({
   amount: { fontSize: 13, fontWeight: '700' },
 });
 
-export default function DashboardScreen() {
+export default function DashboardScreen({ navigation }: { navigation: any }) {
   const { balance, totalIncome, totalExpenses, transactions } = useBudget();
   const { bills } = useBills();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const recent = transactions.slice(0, 5);
+
+  const thisMonth = useMemo(() => {
+    const now = new Date();
+    return transactions.filter((t) => {
+      const d = new Date(t.date);
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    });
+  }, [transactions]);
+
+  const hasOlderTransactions = useMemo(() => {
+    const now = new Date();
+    return transactions.some((t) => {
+      const d = new Date(t.date);
+      return d.getFullYear() < now.getFullYear() ||
+        (d.getFullYear() === now.getFullYear() && d.getMonth() < now.getMonth());
+    });
+  }, [transactions]);
 
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -298,22 +314,31 @@ export default function DashboardScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Viimeisimmät tapahtumat
+            Tapahtumat tässä kuussa
           </Text>
-          {recent.length === 0 ? (
+          {thisMonth.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyIcon}>💳</Text>
               <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                Ei vielä tapahtumia.
+                Ei tapahtumia tässä kuussa.
               </Text>
               <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>
                 Lisää ensimmäinen tapahtuma + -välilehdeltä.
               </Text>
             </View>
           ) : (
-            recent.map((item, index) => (
+            thisMonth.map((item, index) => (
               <TransactionItem key={item.id} item={item} colors={colors} index={index} />
             ))
+          )}
+          {hasOlderTransactions && (
+            <TouchableOpacity
+              style={[styles.olderBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              onPress={() => navigation.navigate('Transactions')}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.olderBtnText, { color: colors.primary }]}>Selaa vanhempia</Text>
+            </TouchableOpacity>
           )}
         </View>
       </ScrollView>
@@ -428,4 +453,12 @@ const makeStyles = (colors: ColorScheme) =>
     emptyIcon: { fontSize: 44, marginBottom: 12 },
     emptyText: { fontSize: 16, fontWeight: '600' },
     emptySubtext: { fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 20 },
+    olderBtn: {
+      marginTop: 8,
+      borderWidth: 1,
+      borderRadius: 14,
+      paddingVertical: 13,
+      alignItems: 'center',
+    },
+    olderBtnText: { fontSize: 14, fontWeight: '600' },
   });
